@@ -6,31 +6,6 @@ datasource db {
   provider = "postgresql"
 }
 
-enum WorkspaceMemberRole {
-  OWNER
-  ADMIN
-  MEMBER
-}
-
-enum TaskStatus {
-  TODO
-  IN_PROGRESS
-  DONE
-}
-
-enum TaskPriority {
-  LOW
-  MEDIUM
-  HIGH
-  URGENT
-}
-
-enum NotificationType {
-  TASK_ASSIGNED
-  TASK_STATUS_CHANGED
-  COMMENT_ADDED
-}
-
 model User {
   id                 String            @id @default(uuid())
   name               String
@@ -38,12 +13,12 @@ model User {
   passwordHash       String
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
-  memberships        WorkspaceMember[]
-  createdTasks       Task[]            @relation("TaskCreator")
-  assignedTasks      Task[]            @relation("TaskAssignee")
   comments           Comment[]
-  notifications      Notification[]    @relation("UserNotification")
   actedNotifications Notification[]    @relation("NotificationActor")
+  notifications      Notification[]    @relation("UserNotification")
+  assignedTasks      Task[]            @relation("TaskAssignee")
+  createdTasks       Task[]            @relation("TaskCreator")
+  memberships        WorkspaceMember[]
 }
 
 model Workspace {
@@ -52,8 +27,8 @@ model Workspace {
   slug      String            @unique
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
-  members   WorkspaceMember[]
   projects  Project[]
+  members   WorkspaceMember[]
 }
 
 model WorkspaceMember {
@@ -63,7 +38,7 @@ model WorkspaceMember {
   role        WorkspaceMemberRole
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
-  user        User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user        User                @relation(fields: [userId], references: [id])
   workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([userId, workspaceId])
@@ -96,11 +71,11 @@ model Task {
   assigneeId    String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
-  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  creator       User           @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Restrict)
-  assignee      User?          @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   comments      Comment[]
   notifications Notification[]
+  assignee      User?          @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creator       User           @relation("TaskCreator", fields: [creatorId], references: [id])
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
   @@index([assigneeId])
@@ -115,7 +90,7 @@ model Comment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user      User     @relation(fields: [userId], references: [id])
 
   @@index([taskId])
 }
@@ -129,10 +104,35 @@ model Notification {
   taskId    String?
   actorId   String?
   createdAt DateTime         @default(now())
-  user      User             @relation("UserNotification", fields: [userId], references: [id], onDelete: Cascade)
-  actor     User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actor     User?            @relation("NotificationActor", fields: [actorId], references: [id])
   task      Task?            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User             @relation("UserNotification", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([read])
+}
+
+enum WorkspaceMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_STATUS_CHANGED
+  COMMENT_ADDED
 }
