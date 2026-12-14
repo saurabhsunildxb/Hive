@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
@@ -15,17 +16,15 @@ import CreateTaskModal from '../components/modals/CreateTaskModal';
 import EditTaskModal from '../components/modals/EditTaskModal';
 import TaskDetailModal from '../components/modals/TaskDetailModal';
 import ConfirmModal from '../components/modals/ConfirmModal';
+import AITaskGeneratorModal from '../components/modals/AITaskGeneratorModal';
+import ProjectAssistant from '../components/ai/ProjectAssistant';
 
 export default function ProjectPage() {
   const { workspaceId, projectId } = useParams();
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const {
-    socket,
-    joinProject,
-    leaveProject,
-  } = useSocket();
+  const { socket, joinProject, leaveProject } = useSocket();
 
   const commentCallbacksRef = useRef({
     onCreated: null,
@@ -47,6 +46,8 @@ export default function ProjectPage() {
   const [deletingProject, setDeletingProject] = useState(false);
 
   const [showCreateTask, setShowCreateTask] = useState(false);
+  const [showAITaskGenerator, setShowAITaskGenerator] = useState(false);
+  const [showProjectAssistant, setShowProjectAssistant] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [taskToEdit, setTaskToEdit] = useState(null);
   const [taskToDelete, setTaskToDelete] = useState(null);
@@ -66,70 +67,47 @@ export default function ProjectPage() {
     const handleTaskCreated = (newTask) => {
       if (newTask.projectId !== projectId) return;
 
-      setTasks((prev) => {
-        if (prev.some((t) => t.id === newTask.id)) {
-          return prev;
-        }
-        return [newTask, ...prev];
-      });
+      setTasks((prev) =>
+        prev.some((t) => t.id === newTask.id) ? prev : [newTask, ...prev]
+      );
     };
 
     const handleTaskUpdated = (updatedTask) => {
       if (updatedTask.projectId !== projectId) return;
 
       setTasks((prev) => {
-        if (!prev.some((t) => t.id === updatedTask.id)) {
-          return prev;
-        }
+        if (!prev.some((t) => t.id === updatedTask.id)) return prev;
         return prev.map((t) => (t.id === updatedTask.id ? updatedTask : t));
       });
 
-      setSelectedTask((prev) => {
-        if (prev?.id === updatedTask.id) {
-          return updatedTask;
-        }
-        return prev;
-      });
+      setSelectedTask((prev) =>
+        prev?.id === updatedTask.id ? updatedTask : prev
+      );
     };
 
     const handleTaskDeleted = ({ id, projectId: deletedProjectId }) => {
       if (deletedProjectId !== projectId) return;
 
       setTasks((prev) => prev.filter((t) => t.id !== id));
-      
-      setSelectedTask((prev) => {
-        if (prev?.id === id) return null;
-        return prev;
-      });
+      setSelectedTask((prev) => prev?.id === id ? null : prev);
+      setTaskToEdit((prev) => prev?.id === id ? null : prev);
+    };
 
-      setTaskToEdit((prev) => {
-        if (prev?.id === id) return null;
-        return prev;
-      });
+    const handleCommentCreated = (newComment) => {
+      commentCallbacksRef.current.onCreated?.(newComment);
+    };
+
+    const handleCommentUpdated = (updatedComment) => {
+      commentCallbacksRef.current.onUpdated?.(updatedComment);
+    };
+
+    const handleCommentDeleted = (deletedInfo) => {
+      commentCallbacksRef.current.onDeleted?.(deletedInfo);
     };
 
     socket.on('task:created', handleTaskCreated);
     socket.on('task:updated', handleTaskUpdated);
     socket.on('task:deleted', handleTaskDeleted);
-
-    const handleCommentCreated = (newComment) => {
-      if (commentCallbacksRef.current.onCreated) {
-        commentCallbacksRef.current.onCreated(newComment);
-      }
-    };
-
-    const handleCommentUpdated = (updatedComment) => {
-      if (commentCallbacksRef.current.onUpdated) {
-        commentCallbacksRef.current.onUpdated(updatedComment);
-      }
-    };
-
-    const handleCommentDeleted = (deletedInfo) => {
-      if (commentCallbacksRef.current.onDeleted) {
-        commentCallbacksRef.current.onDeleted(deletedInfo);
-      }
-    };
-
     socket.on('comment:created', handleCommentCreated);
     socket.on('comment:updated', handleCommentUpdated);
     socket.on('comment:deleted', handleCommentDeleted);
@@ -138,7 +116,6 @@ export default function ProjectPage() {
       socket.off('task:created', handleTaskCreated);
       socket.off('task:updated', handleTaskUpdated);
       socket.off('task:deleted', handleTaskDeleted);
-
       socket.off('comment:created', handleCommentCreated);
       socket.off('comment:updated', handleCommentUpdated);
       socket.off('comment:deleted', handleCommentDeleted);
@@ -151,12 +128,7 @@ export default function ProjectPage() {
       setError('');
 
       try {
-        const [
-          projRes,
-          wsRes,
-          membersRes,
-          tasksRes,
-        ] = await Promise.all([
+        const [projRes, wsRes, membersRes, tasksRes] = await Promise.all([
           api.get(`/projects/${projectId}`),
           api.get(`/workspaces/${workspaceId}`),
           api.get(`/workspaces/${workspaceId}/members`),
@@ -200,7 +172,7 @@ export default function ProjectPage() {
 
       if (response.success && response.data?.task) {
         setTasks((prev) =>
-          prev.map((t) => (t.id === taskId ? response.data.task : t))
+          prev.map((t) => t.id === taskId ? response.data.task : t)
         );
 
         if (selectedTask?.id === taskId) {
@@ -263,7 +235,10 @@ export default function ProjectPage() {
     return (
       <div className="space-y-4">
         <ErrorMessage message={error || 'Project not found.'} />
-        <Link to={`/workspaces/${workspaceId}`} className="text-sm text-indigo-600 hover:underline">
+        <Link
+          to={`/workspaces/${workspaceId}`}
+          className="text-sm text-indigo-600 hover:underline"
+        >
           ← Back to Workspace
         </Link>
       </div>
@@ -276,34 +251,38 @@ export default function ProjectPage() {
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumbs */}
       <nav className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link to="/workspaces" className="hover:text-indigo-600 transition-colors">
           Workspaces
         </Link>
         <span className="text-slate-300">/</span>
-        <Link to={`/workspaces/${workspaceId}`} className="hover:text-indigo-600 transition-colors">
+        <Link
+          to={`/workspaces/${workspaceId}`}
+          className="hover:text-indigo-600 transition-colors"
+        >
           {workspace?.name || 'Workspace'}
         </Link>
         <span className="text-slate-300">/</span>
         <span className="text-slate-900 font-bold">{project.name}</span>
       </nav>
 
-      {/* Project Header Banner */}
       <div className="bg-white p-6 sm:p-7 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div className="space-y-3 min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{project.name}</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              {project.name}
+            </h1>
             <span className="px-2.5 py-0.5 text-xs font-extrabold rounded-full bg-slate-100 text-slate-700 border border-slate-200">
               {tasks.length} total tasks
             </span>
           </div>
 
           {project.description && (
-            <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">{project.description}</p>
+            <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">
+              {project.description}
+            </p>
           )}
 
-          {/* Quick Task Status & Member Avatar Strip */}
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
             <div className="flex items-center gap-2 font-medium">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-bold">
@@ -322,7 +301,9 @@ export default function ProjectPage() {
 
             {members.length > 0 && (
               <div className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
-                <span className="text-slate-400 font-semibold text-[11px] mr-1">Team:</span>
+                <span className="text-slate-400 font-semibold text-[11px] mr-1">
+                  Team:
+                </span>
                 <div className="flex -space-x-2">
                   {members.slice(0, 5).map((m) => (
                     <div
@@ -345,31 +326,60 @@ export default function ProjectPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Button variant="outline" size="sm" onClick={() => setShowEditProject(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowEditProject(true)}
+          >
             Edit Project
           </Button>
 
           {isOwnerOrAdmin && (
-            <Button variant="danger" size="sm" onClick={() => setShowDeleteProject(true)}>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setShowDeleteProject(true)}
+            >
               Delete Project
             </Button>
           )}
 
-          <Button variant="primary" size="sm" onClick={() => setShowCreateTask(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowAITaskGenerator(true)}
+          >
+            ✨ AI Generate
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowProjectAssistant((prev) => !prev)}
+          >
+            💬 Project Assistant
+          </Button>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setShowCreateTask(true)}
+          >
             <span className="font-bold">+</span>
             <span>Add Task</span>
           </Button>
         </div>
       </div>
 
-      {/* Kanban Board */}
-      <div>
-        <KanbanBoard
-          tasks={tasks}
-          onSelectTask={(task) => setSelectedTask(task)}
-          onStatusChange={handleStatusChange}
-        />
-      </div>
+      {showProjectAssistant && (
+        <ProjectAssistant projectId={projectId} projectName={project.name} />
+      )}
+
+      <KanbanBoard
+        tasks={tasks}
+        onSelectTask={(task) => setSelectedTask(task)}
+        onStatusChange={handleStatusChange}
+      />
 
       <EditProjectModal
         isOpen={showEditProject}
@@ -397,8 +407,25 @@ export default function ProjectPage() {
         projectId={projectId}
         members={members}
         onCreated={(newTask) => {
-          setTasks((prev) => (prev.some((task) => task.id === newTask.id) ? prev : [newTask, ...prev]));
+          setTasks((prev) =>
+            prev.some((task) => task.id === newTask.id)
+              ? prev
+              : [newTask, ...prev]
+          );
           toast.success('Task created successfully.');
+        }}
+      />
+
+      <AITaskGeneratorModal
+        isOpen={showAITaskGenerator}
+        onClose={() => setShowAITaskGenerator(false)}
+        projectId={projectId}
+        onCreated={(newTask) => {
+          setTasks((prev) =>
+            prev.some((task) => task.id === newTask.id)
+              ? prev
+              : [newTask, ...prev]
+          );
         }}
       />
 
@@ -421,7 +448,9 @@ export default function ProjectPage() {
         task={taskToEdit}
         members={members}
         onUpdated={(updatedTask) => {
-          setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
+          setTasks((prev) =>
+            prev.map((t) => t.id === updatedTask.id ? updatedTask : t)
+          );
           if (selectedTask?.id === updatedTask.id) {
             setSelectedTask(updatedTask);
           }

@@ -7,6 +7,8 @@ const {
   updateProject,
   deleteProject,
 } = require('../controllers/projectController');
+const { generateTasks } = require('../controllers/aiTaskController');
+const { askProjectAssistant } = require('../controllers/projectAssistantController');
 
 const router = Router();
 
@@ -39,5 +41,9 @@ router.get(
   requireProjectAccess,
   listProjectTasks
 );
+
+
+router.post('/:projectId/ai/generate-tasks', requireProjectAccess, generateTasks);
+router.post('/:projectId/ai/assistant', requireProjectAccess, askProjectAssistant);
 
 module.exports = router;

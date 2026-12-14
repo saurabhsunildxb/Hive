@@ -81,7 +81,18 @@ async function login(req, res) {
   const normalizedEmail = email.trim().toLowerCase();
 
   // Find user — use a generic message to avoid revealing whether email exists
-  const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  let user;
+
+  try {
+    user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+  } catch (error) {
+    console.error('LOGIN PRISMA ERROR:', error);
+    console.error('CODE:', error.code);
+    console.error('META:', error.meta);
+    throw error;
+  }
   if (!user) {
     return res.status(401).json({ success: false, message: 'Invalid email or password.' });
   }
